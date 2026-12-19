@@ -230,8 +230,7 @@ else:
                     st.success(result)
                 else:
                   st.error(result)
-                    
-st.divider()                
+                                  
     for path in [EXTRA, DELETED]:
         if os.path.exists(path):
             with open(path, 'rb') as f:
