@@ -127,6 +127,6 @@ else:
         if result is None:
             st.warning("ليس لديك استعارات بعد. استعير كتاب أول")
         else:
-            st.subheader("كتب تناسب ذوقك")
+            st.subheader("كتب مقترحة")
             for name, author in result:
                 st.write(f"**{name}** — {author}")
