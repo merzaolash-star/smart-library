@@ -114,7 +114,7 @@ def delete_book(name):
         new = pd.DataFrame([{'BookName': name}])
         pd.concat([deleted, new], ignore_index=True).to_csv(DELETED, index=False, encoding='utf-8-sig')
     st.cache_data.clear()
-    return 'انحذف الكتاب'
+    return 'تم الحذف'
 
 
 def personal_recommend(df, embeddings, user, count=5):
