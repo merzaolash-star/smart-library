@@ -217,7 +217,7 @@ else:
 
     st.divider()
     st.subheader("حذف كتاب")
-    find = st.text_input("اكتب جزء من اسم الكتاب للبحث عنه")
+   
     if find:
         found = df[df['BookName'].astype(str).str.contains(find, case=False, regex=False, na=False)]
         if len(found) == 0:
