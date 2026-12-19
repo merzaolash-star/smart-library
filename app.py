@@ -86,7 +86,7 @@ st.title("المكتبة الذكية")
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي"])
 
 if page == "البحث الذكي":
-    st.write("اكتب موضوع الكتاب بالعربي أو الإنكليزي")
+    st.write("اكتب اسم الكتاب بالعربي أو الإنكليزي")
     query = st.text_input("موضوع البحث")
     if st.button("ابحث") and query:
         q = model.encode([query])
