@@ -150,7 +150,7 @@ model = load_model()
 langs = df['Lang'].tolist()
 
 st.title("المكتبة الذكية")
-page = st.sidebar.radio("اختاري الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
+page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
 
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
@@ -168,12 +168,12 @@ if page == "البحث الذكي":
             st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
 
 elif page == "تصفح واستعارة الكتب":
-    cat = st.selectbox("اختاري القسم", sorted(df['Category'].unique()))
+    cat = st.selectbox("اختار القسم", sorted(df['Category'].unique()))
     books = df[df['Category'] == cat]
     if len(books) == 0:
-        st.info("ما فيه كتب بهذا القسم")
+        st.info("لايوجد كتب في هذا القسم")
     else:
-        title = st.selectbox("اختاري الكتاب", books['BookName'].astype(str).tolist())
+        title = st.selectbox("اختار الكتاب", books['BookName'].astype(str).tolist())
         row = books[books['BookName'].astype(str) == title].iloc[0]
         st.subheader(title)
         st.write(f"**المؤلف:** {row['AuthorName']}")
@@ -195,9 +195,9 @@ elif page == "اقترح لي":
     if st.button("اقترح لي") and user:
         result = personal_recommend(df, embeddings, user)
         if result is None:
-            st.warning("ما عندك استعارات بعد. استعر كتاب أول")
+            st.warning("لايوجد لديك استعارات بعد. استعر كتاب أول")
         else:
-            st.subheader("كتب تناسب الذوق")
+            st.subheader("كتب مقترحة")
             for name, author in result:
                 st.write(f"**{name}** — {author}")
 
@@ -205,7 +205,7 @@ else:
     st.subheader("إضافة كتاب")
     new_name = st.text_input("اسم الكتاب")
     new_author = st.text_input("المؤلف")
-    new_about = st.text_area("الوصف (مطلوب، لأن البحث بالمعنى يعتمد عليه)")
+    new_about = st.text_area("الوصف ")
     new_cat = st.selectbox("القسم", ['تلقائي'] + sorted(df['Category'].unique()))
     if st.button("أضف الكتاب"):
         if not (new_name.strip() and new_author.strip() and new_about.strip()):
@@ -221,19 +221,16 @@ else:
     if find:
         found = df[df['BookName'].astype(str).str.contains(find, case=False, regex=False, na=False)]
         if len(found) == 0:
-            st.info("ما لقيت كتاب بهذا الاسم")
+            st.info("لايوجد كتاب بهذا الاسم")
         else:
-            to_delete = st.selectbox("اختاري الكتاب اللي تريدين تحذفينه", found['BookName'].astype(str).tolist()[:50])
+            to_delete = st.selectbox("اختار الكتاب الذي تريد حذفة", found['BookName'].astype(str).tolist()[:50])
             if st.button("احذف الكتاب"):
                 result = delete_book(to_delete)
-                if result.startswith('انحذف'):
+                if result.startswith('تم الحذف'):
                     st.success(result)
                 else:
-                    st.error(result)
-
-    st.divider()
-    st.subheader("حفظ دائم")
-    st.write("التعديلات تنحفظ مؤقتاً على الخادم. نزّلي الملفات وارفعيها للمستودع حتى ما تنمسح.")
+                  st.error(result)
+                    st.divider()
     for path in [EXTRA, DELETED]:
         if os.path.exists(path):
             with open(path, 'rb') as f:
