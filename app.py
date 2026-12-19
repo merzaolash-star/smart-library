@@ -5,8 +5,8 @@ import streamlit as st
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 
-LOANS = '/content/drive/MyDrive/loans.csv'
-DATA = '/content/drive/MyDrive/books_model.pkl'
+LOANS = 'loans.csv'
+DATA = 'books_model.pkl'
 
 def classify(row):
     text = (str(row['BookName']) + ' ' + str(row['AboutBook'])).lower()
