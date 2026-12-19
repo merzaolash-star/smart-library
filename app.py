@@ -83,7 +83,7 @@ df, embeddings = load_data()
 model = load_model()
 
 st.title("المكتبة الذكية")
-page = st.sidebar.radio("اختاري الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي"])
+page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي"])
 
 if page == "البحث الذكي":
     st.write("اكتب موضوع الكتاب بالعربي أو الإنكليزي")
@@ -101,9 +101,9 @@ if page == "البحث الذكي":
             st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
 
 elif page == "تصفح واستعارة الكتب":
-    cat = st.selectbox("اختاري القسم", sorted(df['Category'].unique()))
+    cat = st.selectbox("اختار القسم", sorted(df['Category'].unique()))
     books = df[df['Category'] == cat]
-    title = st.selectbox("اختاري الكتاب", books['BookName'].tolist())
+    title = st.selectbox("اختار الكتاب", books['BookName'].tolist())
     row = books[books['BookName'] == title].iloc[0]
     st.subheader(row['BookName'])
     st.write(f"**المؤلف:** {row['AuthorName']}")
@@ -116,17 +116,17 @@ elif page == "تصفح واستعارة الكتب":
         if user:
             st.success(borrow(user, title))
         else:
-            st.warning("اكتبي اسم المستخدم أول")
+            st.warning("اكتب اسم المستخدم أول")
     if col2.button("أرجع"):
         st.success(give_back(title))
 
 else:
-    user = st.text_input("اكتبي اسم المستخدم")
+    user = st.text_input("اكتب اسم المستخدم")
     if st.button("اقترح لي") and user:
         result = personal_recommend(df, embeddings, user)
         if result is None:
-            st.warning("ما عندج استعارات بعد. استعيري كتاب أول")
+            st.warning("ليس لديك استعارات بعد. استعير كتاب أول")
         else:
-            st.subheader("كتب تناسب ذوقج")
+            st.subheader("كتب تناسب ذوقك")
             for name, author in result:
                 st.write(f"**{name}** — {author}")
