@@ -153,15 +153,6 @@ st.markdown("""
 <style>
 section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 700;}
 section[data-testid="stSidebar"] h2 {font-size: 28px;}
-</style>
-""", unsafe_allow_html=True)
-
-st.title("المكتبة الذكية")
-
-st.markdown("""
-<style>
-section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
-
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {
     background: #EBD9BD;
     border: 1px solid #D9BF9A;
@@ -174,6 +165,14 @@ section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checke
     background: #D9BF9A;
     border-color: #8B5E3C;
 }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("المكتبة الذكية")
+
+st.markdown("""
+<style>
+section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
 </style>
 """, unsafe_allow_html=True)
 
