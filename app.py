@@ -149,6 +149,13 @@ df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
 
+st.markdown("""
+<style>
+section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 600;}
+section[data-testid="stSidebar"] h2 {font-size: 28px;}
+</style>
+""", unsafe_allow_html=True)
+
 st.title("المكتبة الذكية")
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
 
