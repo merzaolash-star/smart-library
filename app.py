@@ -157,6 +157,13 @@ section[data-testid="stSidebar"] h2 {font-size: 28px;}
 """, unsafe_allow_html=True)
 
 st.title("المكتبة الذكية")
+
+st.markdown("""
+<style>
+section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
+</style>
+""", unsafe_allow_html=True)
+
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
 
 if page == "البحث الذكي":
