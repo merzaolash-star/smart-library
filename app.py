@@ -1,6 +1,8 @@
 import os
 import re
+import base64
 import pickle
+from urllib.parse import quote
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -12,6 +14,7 @@ DATA = 'books_model.pkl'
 EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
 EXTRA_COLS = ['BookName', 'AuthorName', 'AboutBook', 'Category']
+COVERS_DIR = 'covers'
 
 
 def classify(row):
@@ -54,7 +57,10 @@ def load_data():
     base['Category'] = base.apply(classify, axis=1)
     emb = np.array(data['embeddings'])
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category']
-    df = base[cols]
+    for opt_col in ['pdf_url', 'PdfUrl', 'PDF_URL', 'cover_url', 'CoverUrl']:
+        if opt_col in base.columns and opt_col not in cols:
+            cols.append(opt_col)
+    df = base[cols].copy()
 
     extra = read_list(EXTRA, EXTRA_COLS).dropna(subset=['BookName', 'AboutBook']).copy()
     if len(extra) > 0:
@@ -62,7 +68,7 @@ def load_data():
             lambda t: 'ar' if re.search(r'[\u0600-\u06FF]', str(t)) else 'en')
         extra['Category'] = extra['Category'].fillna('أخرى')
         new_emb = load_model().encode(extra['AboutBook'].astype(str).tolist())
-        df = pd.concat([df, extra[cols]], ignore_index=True)
+        df = pd.concat([df, extra], ignore_index=True)
         emb = np.vstack([emb, np.array(new_emb)])
 
     deleted = set(read_list(DELETED, ['BookName'])['BookName'].astype(str))
@@ -145,6 +151,89 @@ def top_k(scores, langs, lang, k):
     return sorted(idx, key=lambda i: scores[i], reverse=True)[:k]
 
 
+def get_pdf_url(row):
+    for col in ('pdf_url', 'PdfUrl', 'PDF_URL'):
+        if col in row.index and pd.notna(row[col]):
+            url = str(row[col]).strip()
+            if url.startswith(('http://', 'https://')):
+                return url
+    return None
+
+
+def get_cover_image(row):
+    title = str(row.get('BookName', ''))
+    author = str(row.get('AuthorName', ''))
+    category = str(row.get('Category', 'أخرى'))
+
+    for col in ('cover_url', 'CoverUrl'):
+        if col in row.index and pd.notna(row[col]):
+            url = str(row[col]).strip()
+            if url.startswith(('http://', 'https://')):
+                return url
+
+    safe_name = re.sub(r'[\\/*?:"<>|]', '_', title).strip()
+    for ext in ('.png', '.jpg', '.jpeg', '.webp'):
+        p = os.path.join(COVERS_DIR, safe_name + ext)
+        if os.path.exists(p):
+            return p
+
+    short_title = title[:26]
+    short_author = author[:24]
+    short_cat = category[:16]
+    svg = f"""
+    <svg xmlns="http://www.w3.org/2000/svg" width="220" height="310" viewBox="0 0 220 310">
+      <rect width="220" height="310" rx="12" fill="#e8d6be"/>
+      <rect x="12" y="12" width="196" height="286" rx="8" fill="#f7efe3" stroke="#b99b76" stroke-width="2"/>
+      <rect x="24" y="28" width="100" height="24" rx="6" fill="#d9be9c"/>
+      <text x="74" y="45" font-size="11" font-family="Arial, sans-serif" fill="#4a3525" text-anchor="middle">{short_cat}</text>
+      <text x="110" y="138" font-size="15" font-weight="bold" font-family="Arial, sans-serif" fill="#3a281a" text-anchor="middle">{short_title}</text>
+      <line x1="45" y1="168" x2="175" y2="168" stroke="#c8ad8b" stroke-width="1.5"/>
+      <text x="110" y="200" font-size="12" font-family="Arial, sans-serif" fill="#6b513b" text-anchor="middle">{short_author}</text>
+      <text x="110" y="278" font-size="11" font-family="Arial, sans-serif" fill="#8a6c52" text-anchor="middle">المكتبة الذكية</text>
+    </svg>
+    """.strip()
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode('utf-8')).decode()
+
+
+def render_book_card(row, borrowed_set, key_prefix, score=None, user_name=""):
+    title = str(row['BookName'])
+    author = str(row['AuthorName'])
+    about = str(row.get('AboutBook', ''))
+    is_borrowed = title in borrowed_set
+    pdf_url = get_pdf_url(row)
+
+    with st.container(border=True):
+        img_col, info_col = st.columns([1, 3.2])
+        with img_col:
+            st.image(get_cover_image(row), use_container_width=True)
+        with info_col:
+            st.markdown(f"### {title}")
+            status_text = "الحالة: **مستعار**" if is_borrowed else "الحالة: **متاح**"
+            if score is not None:
+                st.caption(f"{status_text}  |  المؤلف: {author}  |  تشابه: {round(float(score), 2)}")
+            else:
+                st.caption(f"{status_text}  |  المؤلف: {author}")
+            if about:
+                st.write(about[:220] + ("..." if len(about) > 220 else ""))
+
+            btn_cols = st.columns([1.2, 1.2, 2.6])
+            with btn_cols[0]:
+                if st.button("استعارة", key=f"borrow_{key_prefix}", disabled=is_borrowed):
+                    active_user = (user_name or st.session_state.get("borrow_user", "")).strip()
+                    if not active_user:
+                        st.warning("اكتب اسم المستخدم أول")
+                    else:
+                        msg = borrow(active_user, title)
+                        if msg == 'تمت الاستعارة':
+                            st.success(msg)
+                            st.rerun()
+                        else:
+                            st.info(msg)
+            with btn_cols[1]:
+                if pdf_url:
+                    st.link_button("قراءة PDF", pdf_url)
+
+
 df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
@@ -153,7 +242,6 @@ st.markdown("""
 <style>
 section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 700;}
 section[data-testid="stSidebar"] h2 {font-size: 28px;}
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -169,20 +257,29 @@ page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "ت
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
 st.sidebar.image("sidebar.png", use_container_width=True)
 
+borrowed_set = set(load_loans()['BookName'].dropna().astype(str)) if os.path.exists(LOANS) else set()
+
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
     query = st.text_input("موضوع البحث")
+    borrow_user = st.text_input("اسم المستخدم (للاستعارة المباشرة)", key="borrow_user")
     if st.button("ابحث") and query:
         q = model.encode([query])
         scores = cosine_similarity(q, embeddings)[0]
         ar = top_k(scores, langs, 'ar', 3)
         en = top_k(scores, langs, 'en', 3)
         st.subheader("كتب عربية")
-        for i in ar:
-            st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+        for idx_pos, i in enumerate(ar):
+            render_book_card(
+                df.iloc[i], borrowed_set, f"ar_{idx_pos}_{i}",
+                score=scores[i], user_name=borrow_user
+            )
         st.subheader("كتب إنكليزية")
-        for i in en:
-            st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+        for idx_pos, i in enumerate(en):
+            render_book_card(
+                df.iloc[i], borrowed_set, f"en_{idx_pos}_{i}",
+                score=scores[i], user_name=borrow_user
+            )
 
 elif page == "تصفح واستعارة الكتب":
     cat = st.selectbox("اختار القسم", sorted(df['Category'].unique()))
@@ -192,31 +289,33 @@ elif page == "تصفح واستعارة الكتب":
     else:
         title = st.selectbox("اختار الكتاب", books['BookName'].astype(str).tolist())
         row = books[books['BookName'].astype(str) == title].iloc[0]
-        st.subheader(title)
-        st.write(f"**المؤلف:** {row['AuthorName']}")
-        st.write(str(row['AboutBook']))
-        borrowed = set(load_loans()['BookName'].dropna().astype(str))
-        st.write("**الحالة:** مستعار" if title in borrowed else "**الحالة:** متاح")
-        user = st.text_input("اسم المستخدم")
+        user = st.text_input("اسم المستخدم", key="borrow_user")
+        render_book_card(row, borrowed_set, f"browse_{cat}_{title}", user_name=user)
         col1, col2 = st.columns(2)
-        if col1.button("استعر"):
+        if col1.button("استعر", key="browse_borrow_main"):
             if user:
                 st.success(borrow(user, title))
+                st.rerun()
             else:
                 st.warning("اكتب اسم المستخدم أول")
-        if col2.button("أرجع"):
+        if col2.button("أرجع", key="browse_return_main"):
             st.success(give_back(title))
+            st.rerun()
 
 elif page == "اقترح لي":
-    user = st.text_input("اكتب اسم المستخدم")
+    user = st.text_input("اكتب اسم المستخدم", key="borrow_user")
     if st.button("اقترح لي") and user:
         result = personal_recommend(df, embeddings, user)
         if result is None:
             st.warning("لايوجد لديك استعارات بعد. استعر كتاب أول")
         else:
             st.subheader("كتب مقترحة")
-            for name, author in result:
-                st.write(f"**{name}** — {author}")
+            for idx_pos, (name, author) in enumerate(result):
+                matched = df[df['BookName'].astype(str) == name]
+                row = matched.iloc[0] if len(matched) > 0 else pd.Series({
+                    'BookName': name, 'AuthorName': author, 'AboutBook': '', 'Category': 'أخرى'
+                })
+                render_book_card(row, borrowed_set, f"rec_{idx_pos}_{name}", user_name=user)
 
 else:
     st.subheader("إضافة كتاب")
@@ -246,8 +345,8 @@ else:
                 if result.startswith('تم الحذف'):
                     st.success(result)
                 else:
-                  st.error(result)
-                                  
+                    st.error(result)
+
     for path in [EXTRA, DELETED]:
         if os.path.exists(path):
             with open(path, 'rb') as f:
