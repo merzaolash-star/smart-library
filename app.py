@@ -163,9 +163,9 @@ st.markdown("""
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
 </style>
 """, unsafe_allow_html=True)
-st.sidebar.image("sidebar.png", use_container_width=True)
 
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
+st.sidebar.image("sidebar.png", use_container_width=True)
 
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
