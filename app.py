@@ -161,6 +161,7 @@ st.title("المكتبة الذكية")
 st.markdown("""
 <style>
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
+
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {
     background: #EBD9BD;
     border: 1px solid #D9BF9A;
