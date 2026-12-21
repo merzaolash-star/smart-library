@@ -191,7 +191,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 
 </style>
 """, unsafe_allow_html=True)
 
-page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "إدارة الكتب"])
+page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي","كتبي المستعارة","إدارة الكتب"])
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
 st.sidebar.image("sidebar.png", width=260)
 
