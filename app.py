@@ -23,6 +23,16 @@ CAT_COLORS = {
 }
 
 
+def norm_title(text):
+    s = str(text).strip().lower()
+    s = re.sub(r'[\u064b-\u065f\u0670]', '', s)
+    s = re.sub(r'[إأآا]', 'ا', s)
+    s = re.sub(r'ى', 'ي', s)
+    s = re.sub(r'ة', 'ه', s)
+    s = re.sub(r'\s+', ' ', s)
+    return s
+
+
 def classify(row):
     text = (str(row['BookName']) + ' ' + str(row['AboutBook'])).lower()
     words = set(re.findall(r'\w+', text))
@@ -78,9 +88,25 @@ def load_data():
 
     media = read_media(MEDIA, GITHUB_RAW_MEDIA_URL).dropna(subset=['BookName']).copy()
     media['BookName'] = media['BookName'].astype(str)
-    media = media.drop_duplicates('BookName', keep='last').set_index('BookName')
-    base['Cover'] = base['BookName'].astype(str).map(media['Cover'].to_dict()) if 'Cover' in media else ''
-    base['ReadLink'] = base['BookName'].astype(str).map(media['ReadLink'].to_dict()) if 'ReadLink' in media else ''
+    media_exact = media.drop_duplicates('BookName', keep='last').set_index('BookName')
+
+    media_norm = media.copy()
+    media_norm['norm_key'] = media_norm['BookName'].apply(norm_title)
+    media_norm = media_norm.drop_duplicates('norm_key', keep='last').set_index('norm_key')
+
+    exact_cover = media_exact['Cover'].to_dict() if 'Cover' in media_exact else {}
+    exact_link = media_exact['ReadLink'].to_dict() if 'ReadLink' in media_exact else {}
+    norm_cover = media_norm['Cover'].to_dict() if 'Cover' in media_norm else {}
+    norm_link = media_norm['ReadLink'].to_dict() if 'ReadLink' in media_norm else {}
+
+    base['Cover'] = base['BookName'].astype(str).apply(
+        lambda t: exact_cover.get(t) if pd.notna(exact_cover.get(t)) and str(exact_cover.get(t)).strip()
+        else norm_cover.get(norm_title(t), '')
+    )
+    base['ReadLink'] = base['BookName'].astype(str).apply(
+        lambda t: exact_link.get(t) if pd.notna(exact_link.get(t)) and str(exact_link.get(t)).strip()
+        else norm_link.get(norm_title(t), '')
+    )
 
     emb = np.array(data['embeddings'])
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category', 'Cover', 'ReadLink']
@@ -193,6 +219,20 @@ def show_cover(cover, cat, title):
         unsafe_allow_html=True)
 
 
+def render_search_cards(indices, scores, df, prefix):
+    cols = st.columns(3)
+    for j, i in enumerate(indices):
+        r = df.iloc[i]
+        name = str(r['BookName'])
+        with cols[j]:
+            show_cover(r['Cover'], r['Category'], name)
+            st.markdown(f"**{name}**")
+            st.caption(f"{r['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+            link = r['ReadLink']
+            if isinstance(link, str) and link.startswith('http'):
+                st.link_button("قراءة PDF", link, key=f"{prefix}_{i}_{name[:12]}")
+
+
 df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
@@ -211,6 +251,7 @@ page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "ت
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
 if os.path.exists("sidebar.png"):
     st.sidebar.image("sidebar.png", width=260)
+
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
     query = st.text_input("موضوع البحث")
@@ -240,7 +281,7 @@ if page == "البحث الذكي":
                     st.caption(str(r['AuthorName']))
                     link = r['ReadLink']
                     if isinstance(link, str) and link.startswith('http'):
-                        st.link_button("قراءة PDF", link, key=f"init_{idx}_{name[:12]}") st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+                        st.link_button("قراءة PDF", link, key=f"init_{idx}_{name[:12]}")
 
 elif page == "تصفح واستعارة الكتب":
     st.subheader("الكتب المتوفرة")
