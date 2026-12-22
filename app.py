@@ -227,7 +227,9 @@ def show_cards(rows, prefix, user, borrowed):
             if pos >= len(rows):
                 break
             with col:
-                card(rows.iloc[pos], f"{prefix}_{pos}", user, borrowed)df, embeddings = load_data()
+                card(rows.iloc[pos], f"{prefix}_{pos}", user, borrowed)
+                
+df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
 borrowed = set(load_loans()['BookName'].dropna().astype(str))
