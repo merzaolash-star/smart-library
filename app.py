@@ -211,7 +211,6 @@ page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "ت
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
 if os.path.exists("sidebar.png"):
     st.sidebar.image("sidebar.png", width=260)
-
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
     query = st.text_input("موضوع البحث")
@@ -221,11 +220,27 @@ if page == "البحث الذكي":
         ar = top_k(scores, langs, 'ar', 3)
         en = top_k(scores, langs, 'en', 3)
         st.subheader("كتب عربية")
-        for i in ar:
-            st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+        render_search_cards(ar, scores, df, "ar")
         st.subheader("كتب إنكليزية")
-        for i in en:
-            st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+        render_search_cards(en, scores, df, "en")
+    else:
+        st.subheader("من المكتبة")
+        starter_rows = df.head(6).reset_index(drop=True)
+        for start in range(0, len(starter_rows), 3):
+            cols = st.columns(3)
+            for j, col in enumerate(cols):
+                idx = start + j
+                if idx >= len(starter_rows):
+                    break
+                r = starter_rows.iloc[idx]
+                name = str(r['BookName'])
+                with col:
+                    show_cover(r['Cover'], r['Category'], name)
+                    st.markdown(f"**{name}**")
+                    st.caption(str(r['AuthorName']))
+                    link = r['ReadLink']
+                    if isinstance(link, str) and link.startswith('http'):
+                        st.link_button("قراءة PDF", link, key=f"init_{idx}_{name[:12]}") st.write(f"**{df.iloc[i]['BookName']}** — {df.iloc[i]['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
 
 elif page == "تصفح واستعارة الكتب":
     st.subheader("الكتب المتوفرة")
