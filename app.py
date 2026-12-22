@@ -11,7 +11,7 @@ LOANS = 'loans.csv'
 DATA = 'books_model.pkl'
 EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
-MEDIA = 'book_media.csv'
+MEDIA = 'book_media_hindawi.csv'
 EXTRA_COLS = ['BookName', 'AuthorName', 'AboutBook', 'Category']
 CAT_COLORS = {
     'بوليسي وألغاز': '#6D4C41', 'مسرح': '#8E6E53', 'شعر': '#A1887F',
