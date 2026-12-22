@@ -11,7 +11,10 @@ LOANS = 'loans.csv'
 DATA = 'books_model.pkl'
 EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
-MEDIA = 'book_media.csv'
+MEDIA = 'book_media_hindawi.csv'
+GITHUB_RAW_MEDIA_URL = (
+    'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/book_media_hindawi.csv'
+)
 EXTRA_COLS = ['BookName', 'AuthorName', 'AboutBook', 'Category']
 CAT_COLORS = {
     'بوليسي وألغاز': '#6D4C41', 'مسرح': '#8E6E53', 'شعر': '#A1887F',
@@ -46,6 +49,20 @@ def read_list(path, cols):
     return pd.DataFrame(columns=cols)
 
 
+def read_media(path, raw_url):
+    cols = ['BookName', 'Cover', 'ReadLink']
+    for src in (raw_url, path):
+        try:
+            df = pd.read_csv(src)
+            for c in cols:
+                if c not in df.columns:
+                    df[c] = ''
+            return df
+        except Exception:
+            continue
+    return pd.DataFrame(columns=cols)
+
+
 @st.cache_resource
 def load_model():
     return SentenceTransformer('paraphrase-multilingual-mpnet-base-v2')
@@ -59,7 +76,7 @@ def load_data():
     base['Lang'] = ['ar' if i < 1000 else 'en' for i in range(len(base))]
     base['Category'] = base.apply(classify, axis=1)
 
-    media = read_list(MEDIA, ['BookName', 'Cover', 'ReadLink']).dropna(subset=['BookName']).copy()
+    media = read_media(MEDIA, GITHUB_RAW_MEDIA_URL).dropna(subset=['BookName']).copy()
     media['BookName'] = media['BookName'].astype(str)
     media = media.drop_duplicates('BookName', keep='last').set_index('BookName')
     base['Cover'] = base['BookName'].astype(str).map(media['Cover'].to_dict()) if 'Cover' in media else ''
@@ -161,15 +178,21 @@ def top_k(scores, langs, lang, k):
 
 
 def show_cover(cover, cat, title):
-    if isinstance(cover, str) and cover.startswith('http'):
-        st.image(cover, use_container_width=True)
-    else:
-        color = CAT_COLORS.get(cat, '#A0826D')
-        st.markdown(
-            f"<div style='height:240px;background:{color};border-radius:10px;"
-            f"display:flex;align-items:center;justify-content:center;color:white;"
-            f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
-            unsafe_allow_html=True)
+    cover_str = cover.strip() if isinstance(cover, str) else ''
+    if cover_str.startswith('http'):
+        try:
+            st.image(cover_str, use_container_width=True)
+            return
+        except Exception:
+            pass
+    color = CAT_COLORS.get(cat, '#A0826D')
+    st.markdown(
+        f"<div style='height:240px;background:{color};border-radius:10px;"
+        f"display:flex;align-items:center;justify-content:center;color:white;"
+        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
+        unsafe_allow_html=True)
+
+
 df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
@@ -186,7 +209,8 @@ st.title("المكتبة الذكية")
 
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "كتبي المستعارة", "إدارة الكتب"])
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
-st.sidebar.image("sidebar.png", width=260)
+if os.path.exists("sidebar.png"):
+    st.sidebar.image("sidebar.png", width=260)
 
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
