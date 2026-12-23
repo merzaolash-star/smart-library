@@ -348,5 +348,223 @@ def show_cover(cover, cat, title):
             pass
     color = CAT_COLORS.get(cat, '#A0826D')
     st.markdown(
-        f"<div style='height:240px;background:{color};border-radius:10px;"
-        f"display:flex;
+        f"<div style='height:240px;background:{color};border-radius:10px;display:flex;align-items:center;justify-content:center;color:white;text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_search_cards(indices, scores, df, prefix):
+    cols = st.columns(3)
+    for j, i in enumerate(indices):
+        r = df.iloc[i]
+        name = fix_text(str(r['BookName']))
+        author = fix_text(str(r['AuthorName']))
+        with cols[j], st.container(border=True):
+            show_cover(r['Cover'], r['Category'], name)
+            st.markdown(f"**{name}**")
+            st.caption(author)
+            sc = min(max(float(scores[i]), 0.0), 1.0)
+            st.progress(sc, text=f"درجة التشابه بالمعنى: {round(sc * 100)}%")
+            link_url, label = read_info(r['ReadLink'])
+            if link_url:
+                st.link_button(label, link_url, key=f"{prefix}_{i}_{name[:12]}")
+
+
+df, embeddings = load_data()
+model = load_model()
+langs = df['Lang'].tolist()
+
+st.markdown("""
+<style>
+.stApp, [data-testid="stAppViewContainer"] {
+    background-color: #F2ECE1 !important;
+    color: #1F2421 !important;
+}
+[data-testid="stHeader"] {
+    background-color: rgba(242, 236, 225, 0.85) !important;
+}
+section[data-testid="stSidebar"] {
+    background-color: #1D4D34 !important;
+    border-left: 1px solid #153A27 !important;
+}
+section[data-testid="stSidebar"] .stMarkdown,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
+    color: #F4F7F5 !important;
+}
+section[data-testid="stSidebar"] [data-testid="stImage"] img {
+    filter: brightness(0) invert(1) opacity(0.92) !important;
+    border-radius: 10px;
+}
+section[data-testid="stSidebar"] .stRadio label > div:first-child {
+    border-color: #CFE0D6 !important;
+}
+section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 700;}
+section[data-testid="stSidebar"] h2 {font-size: 28px;}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
+.stTextInput input,
+.stSelectbox div[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #1F2421 !important;
+    border: 1px solid #D5CEC0 !important;
+    border-radius: 8px !important;
+}
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DFD7C8 !important;
+    border-radius: 12px !important;
+    padding: 10px !important;
+}
+.stButton > button,
+.stLinkButton > a {
+    background-color: #1D4D34 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 8px !important;
+}
+.stButton > button:hover,
+.stLinkButton > a:hover {
+    background-color: #153A27 !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("المكتبة الذكية")
+
+page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "كتبي المستعارة", "إدارة الكتب"])
+st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
+if os.path.exists("sidebar.png"):
+    try:
+        st.sidebar.image("sidebar.png", width=260)
+    except Exception:
+        pass
+
+if page == "البحث الذكي":
+    st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
+    query = st.text_input("موضوع البحث")
+    if st.button("ابحث") and query:
+        q = model.encode([query])
+        scores = cosine_similarity(q, embeddings)[0]
+        ar = top_k(scores, langs, 'ar', 3)
+        en = top_k(scores, langs, 'en', 3)
+        st.subheader("كتب عربية")
+        render_search_cards(ar, scores, df, "ar")
+        st.subheader("كتب إنكليزية")
+        render_search_cards(en, scores, df, "en")
+        best = max(float(scores[i]) for i in (ar + en))
+        if best < 0.5:
+            st.info("نتايج المكتبة الداخلية ضعيفة لهذا البحث، وهذي نتايج من Open Library:")
+            docs = search_openlibrary(query)
+            ranked = rank_docs(docs, q)
+            if ranked:
+                show_ol_cards(ranked)
+            else:
+                st.caption("ما لقينا نتايج في Open Library.")
+    else:
+        st.subheader("من المكتبة")
+        show_grid(df.sample(6, random_state=7).reset_index(drop=True), 'start')
+
+elif page == "تصفح واستعارة الكتب":
+    st.subheader("الكتب المتوفرة")
+    c1, c2 = st.columns([1, 2])
+    cat = c1.selectbox("اختار القسم", ['الكل'] + sorted(df['Category'].unique()))
+    search = c2.text_input("ابحث عن اسم الكتاب")
+    user = st.text_input("اسم المستخدم (لازم للاستعارة)")
+
+    view = df if cat == 'الكل' else df[df['Category'] == cat]
+    if search:
+        view = view[view['BookName'].astype(str).str.contains(search, case=False, regex=False, na=False)]
+    borrowed = set(load_loans()['BookName'].dropna().astype(str))
+    st.caption(f"عدد الكتب: {len(view)}")
+
+    if cat == 'الكل' and not search:
+        for c in sorted(df['Category'].unique()):
+            st.markdown(f"#### {c}")
+            show_grid(view[view['Category'] == c].head(6).reset_index(drop=True),
+                      f"cat_{abs(hash(c)) % 100000}", user)
+        rows = view.iloc[0:0]
+    else:
+        rows = view.head(30).reset_index(drop=True)
+    for start in range(0, len(rows), 3):
+        cols = st.columns(3)
+        for j, col in enumerate(cols):
+            idx = start + j
+            if idx >= len(rows):
+                break
+            r = rows.iloc[idx]
+            name = str(r['BookName'])
+            with col, st.container(border=True):
+                book_tile(r, f"br_{idx}", user, borrowed)
+
+elif page == "اقترح لي":
+    user = st.text_input("اكتب اسم المستخدم")
+    if st.button("اقترح لي") and user:
+        st.session_state['rec'] = personal_recommend(df, embeddings, user)
+        st.session_state['rec_user'] = user
+    if 'rec' in st.session_state:
+        if st.session_state['rec'] is None:
+            st.warning("لايوجد لديك استعارات بعد. استعر كتاب أول")
+        else:
+            st.subheader("كتب مقترحة")
+            recs = []
+            for name, author in st.session_state['rec']:
+                match = df[df['BookName'].astype(str) == name]
+                if len(match) > 0:
+                    recs.append(match.iloc[0])
+            if recs:
+                show_grid(pd.DataFrame(recs).reset_index(drop=True), 'rec', st.session_state.get('rec_user', ''))
+
+elif page == "كتبي المستعارة":
+    me = st.text_input("اكتب اسم المستخدم")
+    if me:
+        loans = load_loans()
+        mine = loans[loans['user'] == me]['BookName'].astype(str).tolist()
+        if not mine:
+            st.info("ما عندك كتب مستعارة")
+        else:
+            st.subheader("كتبي المستعارة")
+            recs = []
+            for name in mine:
+                match = df[df['BookName'].astype(str) == name]
+                if len(match) > 0:
+                    recs.append(match.iloc[0])
+            if recs:
+                show_grid(pd.DataFrame(recs).reset_index(drop=True), 'mine', None, me)
+
+else:
+    st.subheader("إضافة كتاب")
+    new_name = st.text_input("اسم الكتاب")
+    new_author = st.text_input("المؤلف")
+    new_about = st.text_area("الوصف ")
+    new_cat = st.selectbox("القسم", ['تلقائي'] + sorted(df['Category'].unique()))
+    if st.button("أضف الكتاب"):
+        if not (new_name.strip() and new_author.strip() and new_about.strip()):
+            st.warning("املأ كل الخانات")
+        elif new_name.strip() in set(df['BookName'].astype(str)):
+            st.warning("هذا الكتاب موجود بالمكتبة")
+        else:
+            st.success(add_book(new_name.strip(), new_author.strip(), new_about.strip(), new_cat))
+
+    st.divider()
+    st.subheader("حذف كتاب")
+    find = st.text_input("اكتب جزء من اسم الكتاب للبحث عنه")
+    if find:
+        found = df[df['BookName'].astype(str).str.contains(find, case=False, regex=False, na=False)]
+        if len(found) == 0:
+            st.info("لايوجد كتاب بهذا الاسم")
+        else:
+            to_delete = st.selectbox("اختار الكتاب الذي تريد حذفه", found['BookName'].astype(str).tolist()[:50])
+            if st.button("احذف الكتاب"):
+                result = delete_book(to_delete)
+                if result.startswith('تم الحذف'):
+                    st.success(result)
+                else:
+                    st.error(result)
+
+    for path in [EXTRA, DELETED]:
+        if os.path.exists(path):
+            with open(path, 'rb') as f:
+                st.download_button(f"تنزيل {path}", f.read(), file_name=path)
