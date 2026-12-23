@@ -218,6 +218,42 @@ def read_info(link):
     return None, None
 
 
+def book_tile(r, key, user=None, borrowed=frozenset(), ret_user=None):
+    name = str(r['BookName'])
+    show_cover(r['Cover'], r['Category'], name)
+    st.markdown(f"**{name}**")
+    st.caption(str(r['AuthorName']))
+    if name in borrowed:
+        st.markdown(":orange[مستعار]")
+    else:
+        st.markdown(":green[متاح]")
+    b1, b2 = st.columns(2)
+    if name in borrowed:
+        if ret_user and b1.button("إرجاع", key=f"ret_{key}"):
+            st.toast(give_back_user(ret_user, name))
+    else:
+        if b1.button("استعر", key=f"bor_{key}"):
+            if user and user.strip():
+                st.toast(borrow(user.strip(), name))
+            else:
+                st.toast("اكتب اسم المستخدم أول")
+    link_url, label = read_info(r['ReadLink'])
+    if link_url:
+        b2.link_button(label, link_url, key=f"lnk_{key}")
+
+
+def show_grid(rows, prefix, user=None, ret_user=None):
+    borrowed = set(load_loans()['BookName'].dropna().astype(str))
+    for start in range(0, len(rows), 3):
+        cols = st.columns(3)
+        for j, col in enumerate(cols):
+            idx = start + j
+            if idx >= len(rows):
+                break
+            with col:
+                book_tile(rows.iloc[idx], f"{prefix}_{idx}", user, borrowed, ret_user)
+
+
 def show_cover(cover, cat, title):
     cover_str = cover.strip() if isinstance(cover, str) else ''
     if cover_str.startswith('http'):
@@ -303,21 +339,7 @@ elif page == "تصفح واستعارة الكتب":
             r = rows.iloc[idx]
             name = str(r['BookName'])
             with col:
-                show_cover(r['Cover'], r['Category'], name)
-                st.markdown(f"**{name}**")
-                st.caption(str(r['AuthorName']))
-                if name in borrowed:
-                    st.markdown(":orange[الحالة: مستعار]")
-                else:
-                    st.markdown(":green[الحالة: متاح]")
-                    if st.button("استعر", key=f"b_{idx}_{name[:15]}"):
-                        if user.strip():
-                            st.toast(borrow(user.strip(), name))
-                        else:
-                            st.toast("اكتب اسم المستخدم أول")
-                link_url, label = read_info(r['ReadLink'])
-                if link_url:
-                    st.link_button(label, link_url, key=f"lb_{idx}_{name[:12]}")
+                book_tile(r, f"br_{idx}", user, borrowed)
 
 elif page == "اقترح لي":
     user = st.text_input("اكتب اسم المستخدم")
@@ -329,21 +351,13 @@ elif page == "اقترح لي":
             st.warning("لايوجد لديك استعارات بعد. استعر كتاب أول")
         else:
             st.subheader("كتب مقترحة")
-            for k, (name, author) in enumerate(st.session_state['rec']):
+            recs = []
+            for name, author in st.session_state['rec']:
                 match = df[df['BookName'].astype(str) == name]
-                if len(match) == 0:
-                    continue
-                row = match.iloc[0]
-                with st.container(border=True):
-                    show_cover(row['Cover'], row['Category'], name)
-                    st.markdown(f"**{name}**")
-                    st.caption(str(author))
-                    st.markdown(":green[الحالة: متاح]")
-                    if st.button("استعر", key=f"rec_{k}_{name[:12]}"):
-                        st.toast(borrow(st.session_state.get('rec_user', ''), name))
-                    link_url, label = read_info(row['ReadLink'])
-                    if link_url:
-                        st.link_button(label, link_url, key=f"reclb_{k}_{name[:12]}")
+                if len(match) > 0:
+                    recs.append(match.iloc[0])
+            if recs:
+                show_grid(pd.DataFrame(recs).reset_index(drop=True), 'rec', st.session_state.get('rec_user', ''))
 
 elif page == "كتبي المستعارة":
     me = st.text_input("اكتب اسم المستخدم")
@@ -354,20 +368,13 @@ elif page == "كتبي المستعارة":
             st.info("ما عندك كتب مستعارة")
         else:
             st.subheader("كتبي المستعارة")
-            for k, name in enumerate(mine):
+            recs = []
+            for name in mine:
                 match = df[df['BookName'].astype(str) == name]
-                if len(match) == 0:
-                    continue
-                row = match.iloc[0]
-                with st.container(border=True):
-                    show_cover(row['Cover'], row['Category'], name)
-                    st.markdown(f"**{name}**")
-                    st.caption(str(row['AuthorName']))
-                    link_url, label = read_info(row['ReadLink'])
-                    if link_url:
-                        st.link_button(label, link_url, key=f"mylb_{k}_{name[:12]}")
-                    if st.button("إرجاع", key=f"ret_{k}_{name[:12]}"):
-                        st.success(give_back_user(me, name))
+                if len(match) > 0:
+                    recs.append(match.iloc[0])
+            if recs:
+                show_grid(pd.DataFrame(recs).reset_index(drop=True), 'mine', None, me)
 
 else:
     st.subheader("إضافة كتاب")
