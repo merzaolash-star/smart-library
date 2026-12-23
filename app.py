@@ -14,9 +14,7 @@ EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
 MEDIA = 'book_media_hindawi.csv'
 RAW_BASE = 'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/'
-GITHUB_RAW_MEDIA_URL = (
-    'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/book_media_hindawi.csv'
-)
+GITHUB_RAW_MEDIA_URL = RAW_BASE + 'book_media_hindawi.csv'
 EXTRA_COLS = ['BookName', 'AuthorName', 'AboutBook', 'Category']
 CAT_COLORS = {
     'بوليسي وألغاز': '#6D4C41', 'مسرح': '#8E6E53', 'شعر': '#A1887F',
@@ -105,7 +103,7 @@ def load_data():
     norm_cover = media_norm['Cover'].to_dict()
     norm_link = media_norm['ReadLink'].to_dict()
 
-    def pick(t, ex, nm, nk):
+    def pick(t, ex, nm):
         v = ex.get(t)
         if pd.notna(v) and str(v).strip():
             return str(v).strip()
@@ -114,8 +112,8 @@ def load_data():
             return str(v2).strip()
         return ''
 
-    base['Cover'] = base['BookName'].apply(lambda t: pick(t, exact_cover, norm_cover, None))
-    base['ReadLink'] = base['BookName'].apply(lambda t: pick(t, exact_link, norm_link, None))
+    base['Cover'] = base['BookName'].apply(lambda t: pick(t, exact_cover, norm_cover))
+    base['ReadLink'] = base['BookName'].apply(lambda t: pick(t, exact_link, norm_link))
 
     emb = np.array(data['embeddings'])
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category', 'Cover', 'ReadLink']
@@ -222,6 +220,22 @@ def read_info(link):
     return None, None
 
 
+def show_cover(cover, cat, title):
+    cover_str = cover.strip() if isinstance(cover, str) else ''
+    if cover_str.startswith('http'):
+        try:
+            st.image(cover_str, use_container_width=True)
+            return
+        except Exception:
+            pass
+    color = CAT_COLORS.get(cat, '#A0826D')
+    st.markdown(
+        f"<div style='height:240px;background:{color};border-radius:10px;"
+        f"display:flex;align-items:center;justify-content:center;color:white;"
+        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
+        unsafe_allow_html=True)
+
+
 def book_tile(r, key, user=None, borrowed=frozenset(), ret_user=None):
     name = str(r['BookName'])
     show_cover(r['Cover'], r['Category'], name)
@@ -254,24 +268,8 @@ def show_grid(rows, prefix, user=None, ret_user=None):
             idx = start + j
             if idx >= len(rows):
                 break
-            with col:
+            with col, st.container(border=True):
                 book_tile(rows.iloc[idx], f"{prefix}_{idx}", user, borrowed, ret_user)
-
-
-def show_cover(cover, cat, title):
-    cover_str = cover.strip() if isinstance(cover, str) else ''
-    if cover_str.startswith('http'):
-        try:
-            st.image(cover_str, use_container_width=True)
-            return
-        except Exception:
-            pass
-    color = CAT_COLORS.get(cat, '#A0826D')
-    st.markdown(
-        f"<div style='height:240px;background:{color};border-radius:10px;"
-        f"display:flex;align-items:center;justify-content:center;color:white;"
-        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
-        unsafe_allow_html=True)
 
 
 def render_search_cards(indices, scores, df, prefix):
@@ -279,10 +277,12 @@ def render_search_cards(indices, scores, df, prefix):
     for j, i in enumerate(indices):
         r = df.iloc[i]
         name = str(r['BookName'])
-        with cols[j]:
+        with cols[j], st.container(border=True):
             show_cover(r['Cover'], r['Category'], name)
             st.markdown(f"**{name}**")
-            st.caption(f"{r['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+            st.caption(str(r['AuthorName']))
+            sc = min(max(float(scores[i]), 0.0), 1.0)
+            st.progress(sc, text=f"درجة التشابه بالمعنى: {round(sc * 100)}%")
             link_url, label = read_info(r['ReadLink'])
             if link_url:
                 st.link_button(label, link_url, key=f"{prefix}_{i}_{name[:12]}")
@@ -336,20 +336,15 @@ elif page == "تصفح واستعارة الكتب":
     view = df if cat == 'الكل' else df[df['Category'] == cat]
     if search:
         view = view[view['BookName'].astype(str).str.contains(search, case=False, regex=False, na=False)]
-    borrowed = set(load_loans()['BookName'].dropna().astype(str))
     st.caption(f"عدد الكتب: {len(view)}")
 
-    rows = view.head(30).reset_index(drop=True)
-    for start in range(0, len(rows), 3):
-        cols = st.columns(3)
-        for j, col in enumerate(cols):
-            idx = start + j
-            if idx >= len(rows):
-                break
-            r = rows.iloc[idx]
-            name = str(r['BookName'])
-            with col:
-                book_tile(r, f"br_{idx}", user, borrowed)
+    if cat == 'الكل' and not search:
+        for c in sorted(df['Category'].unique()):
+            st.markdown(f"#### {c}")
+            show_grid(view[view['Category'] == c].head(6).reset_index(drop=True),
+                      f"cat_{abs(hash(c)) % 100000}", user)
+    else:
+        show_grid(view.head(30).reset_index(drop=True), 'browse', user)
 
 elif page == "اقترح لي":
     user = st.text_input("اكتب اسم المستخدم")
