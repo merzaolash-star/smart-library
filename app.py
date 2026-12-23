@@ -37,18 +37,31 @@ def norm_title(text):
 
 
 def fix_text(s):
-    if not isinstance(s, str):
-        s = '' if pd.isna(s) else str(s)
-    if not s or not re.search(r'[ÃÂÐÑâÄÅ]', s):
+    if s is None or (isinstance(s, float) and np.isnan(s)):
+        return ''
+    s = str(s)
+    if not s:
         return s
-    for enc in ('cp1252', 'latin-1'):
-        try:
-            fixed = s.encode(enc).decode('utf-8')
-            if fixed.count('\ufffd') <= s.count('\ufffd'):
-                return fixed
-        except Exception:
-            continue
-    return s
+
+    cur = s
+    for _ in range(2):
+        if not re.search(r'[ÃÂÐÑâÄÅ]', cur):
+            break
+        converted = None
+        for enc in ('cp1252', 'latin-1'):
+            try:
+                candidate = cur.encode(enc).decode('utf-8')
+                if candidate != cur and candidate.count('\ufffd') <= cur.count('\ufffd'):
+                    converted = candidate
+                    break
+            except Exception:
+                continue
+        if converted is None:
+            break
+        cur = converted
+
+    cur = cur.replace('\ufffd', '').strip()
+    return cur if cur else s
 
 
 def read_csv_safe(path_or_url, **kwargs):
@@ -396,8 +409,17 @@ section[data-testid="stSidebar"] {
     background-color: #1D4D34 !important;
     border-left: 1px solid #153A27 !important;
 }
-section[data-testid="stSidebar"] * {
+section[data-testid="stSidebar"] .stMarkdown,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
     color: #F4F7F5 !important;
+}
+section[data-testid="stSidebar"] [data-testid="stImage"] img {
+    filter: brightness(0) invert(1) opacity(0.92) !important;
+    border-radius: 10px;
 }
 section[data-testid="stSidebar"] .stRadio label > div:first-child {
     border-color: #CFE0D6 !important;
