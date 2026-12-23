@@ -36,6 +36,16 @@ def norm_title(text):
     return s
 
 
+def fix_text(s):
+    s = str(s)
+    if not re.search(r'[ÃÂÐÑâ]', s):
+        return s
+    try:
+        return s.encode('cp1252').decode('utf-8')
+    except Exception:
+        return s
+
+
 def classify(row):
     text = (str(row['BookName']) + ' ' + str(row['AboutBook'])).lower()
     words = set(re.findall(r'\w+', text))
@@ -86,7 +96,8 @@ def load_data():
     with open(DATA, 'rb') as f:
         data = pickle.load(f)
     base = data['df'].reset_index(drop=True).copy()
-    base['BookName'] = base['BookName'].astype(str)
+    base['BookName'] = base['BookName'].astype(str).apply(fix_text)
+    base['AboutBook'] = base['AboutBook'].astype(str).apply(fix_text)
     base['Lang'] = ['ar' if i < 1000 else 'en' for i in range(len(base))]
     base['Category'] = base.apply(classify, axis=1)
 
