@@ -112,128 +112,8 @@ def load_data():
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category', 'Cover', 'ReadLink']
     df = base[cols]
 
-    extra = read_list(EXTRA, EXTRA_COLS).dropna(subset=['BookName', 'AboutBook']).copy()
-    if len(extra) > 0:
-        extra['Lang'] = extra['BookName'].apply(
-            lambda t: 'ar' if re.search(r'[\u0600-\u06FF]', str(t)) else 'en')
-        extra['Category'] = extra['Category'].fillna('أخرى')
-        extra['Cover'] = ''
-        extra['ReadLink'] = ''
-        new_emb = load_model().encode(extra['AboutBook'].astype(str).tolist())
-        df = pd.concat([df, extra[cols]], ignore_index=True)
-        emb = np.vstack([emb, np.array(new_emb)])
-
-    deleted = set(read_list(DELETED, ['BookName'])['BookName'].astype(str))
-    keep = ~df['BookName'].astype(str).isin(deleted).values
-    return df[keep].reset_index(drop=True), emb[keep]
-
-
-def load_loans():
-    return pd.read_csv(LOANS)
-
-
-def borrow(user, book):
-    loans = load_loans()
-    if book in set(loans['BookName'].dropna().astype(str)):
-        return 'الكتاب مستعار حالياً'
-    new = pd.DataFrame([{'user': user, 'BookName': book,
-                         'borrowed_at': pd.Timestamp.now().strftime('%Y-%m-%d')}])
-    pd.concat([loans, new], ignore_index=True).to_csv(LOANS, index=False)
-    return 'تمت الاستعارة'
-
-
-def give_back(book):
-    loans = load_loans()
-    loans = loans[loans['BookName'].astype(str) != book]
-    loans.to_csv(LOANS, index=False)
-    return 'تم الإرجاع'
-
-
-def add_book(name, author, about, cat):
-    if cat == 'تلقائي':
-        cat = classify({'BookName': name, 'AboutBook': about})
-    extra = read_list(EXTRA, EXTRA_COLS)
-    new = pd.DataFrame([{'BookName': name, 'AuthorName': author,
-                         'AboutBook': about, 'Category': cat}])
-    pd.concat([extra, new], ignore_index=True).to_csv(EXTRA, index=False, encoding='utf-8-sig')
-    st.cache_data.clear()
-    return 'انضاف الكتاب'
-
-
-def delete_book(name):
-    if name in set(load_loans()['BookName'].dropna().astype(str)):
-        return 'الكتاب مستعار حالياً، ما ينحذف'
-    extra = read_list(EXTRA, EXTRA_COLS)
-    if name in set(extra['BookName'].astype(str)):
-        extra = extra[extra['BookName'].astype(str) != name]
-        extra.to_csv(EXTRA, index=False, encoding='utf-8-sig')
-    else:
-        deleted = read_list(DELETED, ['BookName'])
-        new = pd.DataFrame([{'BookName': name}])
-        pd.concat([deleted, new], ignore_index=True).to_csv(DELETED, index=False, encoding='utf-8-sig')
-    st.cache_data.clear()
-    return 'تم الحذف'
-
-
-def personal_recommend(df, embeddings, user, count=5):
-    loans = load_loans()
-    mine = loans[loans['user'] == user]['BookName'].astype(str).tolist()
-    positions = np.where(df['BookName'].astype(str).isin(mine).values)[0]
-    if len(positions) == 0:
-        return None
-    profile = embeddings[positions].mean(axis=0).reshape(1, -1)
-    scores = cosine_similarity(profile, embeddings)[0]
-    borrowed = set(loans['BookName'].dropna().astype(str))
-    result = []
-    seen_authors = set()
-    for i in scores.argsort()[::-1]:
-        name = str(df.iloc[i]['BookName'])
-        author = str(df.iloc[i]['AuthorName'])
-        if name in borrowed or author in seen_authors:
-            continue
-        seen_authors.add(author)
-        result.append((name, author))
-        if len(result) == count:
-            break
-    return result
-
-
-def top_k(scores, langs, lang, k):
-    idx = [i for i in range(len(langs)) if langs[i] == lang]
-    return sorted(idx, key=lambda i: scores[i], reverse=True)[:k]
-
-
-def show_cover(cover, cat, title):
-    cover_str = cover.strip() if isinstance(cover, str) else ''
-    if cover_str.startswith('http'):
-        try:
-            st.image(cover_str, use_container_width=True)
-            return
-        except Exception:
-            pass
-    color = CAT_COLORS.get(cat, '#A0826D')
-    st.markdown(
-        f"<div style='height:240px;background:{color};border-radius:10px;"
-        f"display:flex;align-items:center;justify-content:center;color:white;"
-        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
-        unsafe_allow_html=True)
-
-
-def render_search_cards(indices, scores, df, prefix):
-    cols = st.columns(3)
-    for j, i in enumerate(indices):
-        r = df.iloc[i]
-        name = str(r['BookName'])
-        with cols[j]:
-            show_cover(r['Cover'], r['Category'], name)
-            st.markdown(f"**{name}**")
-            st.caption(f"{r['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
-            link = r['ReadLink']
-            if isinstance(link, str) and link.startswith('http'):
-                st.link_button("قراءة PDF", link, key=f"{prefix}_{i}_{name[:12]}")
-
-
-df, embeddings = load_data()
+    extra = r
+    df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
 
@@ -279,9 +159,9 @@ if page == "البحث الذكي":
                     show_cover(r['Cover'], r['Category'], name)
                     st.markdown(f"**{name}**")
                     st.caption(str(r['AuthorName']))
-                    link = r['ReadLink']
-                    if isinstance(link, str) and link.startswith('http'):
-                        st.link_button("قراءة PDF", link, key=f"init_{idx}_{name[:12]}")
+                    link_url, label = read_info(r['ReadLink'])
+                    if link_url:
+                        st.link_button(label, link_url, key=f"init_{idx}_{name[:12]}")
 
 elif page == "تصفح واستعارة الكتب":
     st.subheader("الكتب المتوفرة")
@@ -311,8 +191,6 @@ elif page == "تصفح واستعارة الكتب":
                 st.caption(str(r['AuthorName']))
                 if name in borrowed:
                     st.markdown(":orange[الحالة: مستعار]")
-                    if st.button("أرجع", key=f"r_{idx}_{name[:15]}"):
-                        st.toast(give_back(name))
                 else:
                     st.markdown(":green[الحالة: متاح]")
                     if st.button("استعر", key=f"b_{idx}_{name[:15]}"):
@@ -320,20 +198,35 @@ elif page == "تصفح واستعارة الكتب":
                             st.toast(borrow(user.strip(), name))
                         else:
                             st.toast("اكتب اسم المستخدم أول")
-                link = r['ReadLink']
-                if isinstance(link, str) and link.startswith('http'):
-                    st.link_button("قراءة PDF", link)
+                link_url, label = read_info(r['ReadLink'])
+                if link_url:
+                    st.link_button(label, link_url, key=f"lb_{idx}_{name[:12]}")
 
 elif page == "اقترح لي":
     user = st.text_input("اكتب اسم المستخدم")
     if st.button("اقترح لي") and user:
-        result = personal_recommend(df, embeddings, user)
-        if result is None:
+        st.session_state['rec'] = personal_recommend(df, embeddings, user)
+        st.session_state['rec_user'] = user
+    if 'rec' in st.session_state:
+        if st.session_state['rec'] is None:
             st.warning("لايوجد لديك استعارات بعد. استعر كتاب أول")
         else:
             st.subheader("كتب مقترحة")
-            for name, author in result:
-                st.write(f"**{name}** — {author}")
+            for k, (name, author) in enumerate(st.session_state['rec']):
+                match = df[df['BookName'].astype(str) == name]
+                if len(match) == 0:
+                    continue
+                row = match.iloc[0]
+                with st.container(border=True):
+                    show_cover(row['Cover'], row['Category'], name)
+                    st.markdown(f"**{name}**")
+                    st.caption(str(author))
+                    st.markdown(":green[الحالة: متاح]")
+                    if st.button("استعر", key=f"rec_{k}_{name[:12]}"):
+                        st.toast(borrow(st.session_state.get('rec_user', ''), name))
+                    link_url, label = read_info(row['ReadLink'])
+                    if link_url:
+                        st.link_button(label, link_url, key=f"reclb_{k}_{name[:12]}")
 
 elif page == "كتبي المستعارة":
     me = st.text_input("اكتب اسم المستخدم")
@@ -344,13 +237,20 @@ elif page == "كتبي المستعارة":
             st.info("ما عندك كتب مستعارة")
         else:
             st.subheader("كتبي المستعارة")
-            for name in mine:
-                row = df[df['BookName'].astype(str) == name]
-                if len(row) == 0:
+            for k, name in enumerate(mine):
+                match = df[df['BookName'].astype(str) == name]
+                if len(match) == 0:
                     continue
-                st.markdown(f"**{name}** — {row.iloc[0]['AuthorName']}")
-                if st.button("أرجع", key=f"ret_{name}"):
-                    st.success(give_back(name))
+                row = match.iloc[0]
+                with st.container(border=True):
+                    show_cover(row['Cover'], row['Category'], name)
+                    st.markdown(f"**{name}**")
+                    st.caption(str(row['AuthorName']))
+                    link_url, label = read_info(row['ReadLink'])
+                    if link_url:
+                        st.link_button(label, link_url, key=f"mylb_{k}_{name[:12]}")
+                    if st.button("إرجاع", key=f"ret_{k}_{name[:12]}"):
+                        st.success(give_back_user(me, name))
 
 else:
     st.subheader("إضافة كتاب")
