@@ -419,7 +419,7 @@ elif page == "تصفح واستعارة الكتب":
                 break
             r = rows.iloc[idx]
             name = str(r['BookName'])
-            with col:
+            with col, st.container(border=True):
                 book_tile(r, f"br_{idx}", user, borrowed)
 
 elif page == "اقترح لي":
