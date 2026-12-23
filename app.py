@@ -4,6 +4,7 @@ import pickle
 import numpy as np
 import pandas as pd
 import streamlit as st
+import requests
 from urllib.parse import quote
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
@@ -14,7 +15,9 @@ EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
 MEDIA = 'book_media_hindawi.csv'
 RAW_BASE = 'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/'
-GITHUB_RAW_MEDIA_URL = RAW_BASE + 'book_media_hindawi.csv'
+GITHUB_RAW_MEDIA_URL = (
+    'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/book_media_hindawi.csv'
+)
 EXTRA_COLS = ['BookName', 'AuthorName', 'AboutBook', 'Category']
 CAT_COLORS = {
     'بوليسي وألغاز': '#6D4C41', 'مسرح': '#8E6E53', 'شعر': '#A1887F',
@@ -103,7 +106,7 @@ def load_data():
     norm_cover = media_norm['Cover'].to_dict()
     norm_link = media_norm['ReadLink'].to_dict()
 
-    def pick(t, ex, nm):
+    def pick(t, ex, nm, nk):
         v = ex.get(t)
         if pd.notna(v) and str(v).strip():
             return str(v).strip()
@@ -112,8 +115,8 @@ def load_data():
             return str(v2).strip()
         return ''
 
-    base['Cover'] = base['BookName'].apply(lambda t: pick(t, exact_cover, norm_cover))
-    base['ReadLink'] = base['BookName'].apply(lambda t: pick(t, exact_link, norm_link))
+    base['Cover'] = base['BookName'].apply(lambda t: pick(t, exact_cover, norm_cover, None))
+    base['ReadLink'] = base['BookName'].apply(lambda t: pick(t, exact_link, norm_link, None))
 
     emb = np.array(data['embeddings'])
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category', 'Cover', 'ReadLink']
@@ -212,28 +215,64 @@ def top_k(scores, langs, lang, k):
     return sorted(idx, key=lambda i: scores[i], reverse=True)[:k]
 
 
+def search_openlibrary(query):
+    try:
+        res = requests.get('https://openlibrary.org/search.json',
+                           params={'q': query, 'limit': 6}, timeout=8)
+        return res.json().get('docs', [])
+    except Exception:
+        return []
+
+
+def rank_docs(docs, qvec):
+    if not docs:
+        return []
+    texts = []
+    for d in docs:
+        subj = ' '.join((d.get('subject') or [])[:5])
+        authors = ' '.join((d.get('author_name') or [])[:2])
+        texts.append(f"{d.get('title', '')} {authors} {subj}")
+    dv = model.encode(texts)
+    sims = cosine_similarity(qvec, dv)[0]
+    out = []
+    for i in sims.argsort()[::-1][:6]:
+        item = dict(docs[i])
+        item['_score'] = float(sims[i])
+        out.append(item)
+    return out
+
+
+def show_ol_cards(docs):
+    for start in range(0, len(docs), 3):
+        cols = st.columns(3)
+        for j, col in enumerate(cols):
+            idx = start + j
+            if idx >= len(docs):
+                break
+            d = docs[idx]
+            title = str(d.get('title', ''))
+            cover_id = d.get('cover_i')
+            cover = f"https://covers.openlibrary.org/b/id/{cover_id}-M.jpg" if cover_id else ''
+            authors = d.get('author_name') or []
+            with col, st.container(border=True):
+                show_cover(cover, 'أخرى', title)
+                st.markdown(f"**{title}**")
+                st.caption(str(authors[0]) if authors else '')
+                if '_score' in d:
+                    sc = min(max(float(d['_score']), 0.0), 1.0)
+                    st.progress(sc, text=f"التشابه بالمعنى: {round(sc * 100)}%")
+                key = d.get('key', '')
+                if key:
+                    st.link_button("صفحة الكتاب في Open Library",
+                                   f"https://openlibrary.org{key}", key=f"ol_{idx}_{key[-8:]}")
+
+
 def read_info(link):
     if isinstance(link, str) and link.startswith('http'):
         if link.lower().endswith('.pdf'):
             return link, 'قراءة PDF'
         return link, 'صفحة الكتاب'
     return None, None
-
-
-def show_cover(cover, cat, title):
-    cover_str = cover.strip() if isinstance(cover, str) else ''
-    if cover_str.startswith('http'):
-        try:
-            st.image(cover_str, use_container_width=True)
-            return
-        except Exception:
-            pass
-    color = CAT_COLORS.get(cat, '#A0826D')
-    st.markdown(
-        f"<div style='height:240px;background:{color};border-radius:10px;"
-        f"display:flex;align-items:center;justify-content:center;color:white;"
-        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
-        unsafe_allow_html=True)
 
 
 def book_tile(r, key, user=None, borrowed=frozenset(), ret_user=None):
@@ -270,6 +309,22 @@ def show_grid(rows, prefix, user=None, ret_user=None):
                 break
             with col, st.container(border=True):
                 book_tile(rows.iloc[idx], f"{prefix}_{idx}", user, borrowed, ret_user)
+
+
+def show_cover(cover, cat, title):
+    cover_str = cover.strip() if isinstance(cover, str) else ''
+    if cover_str.startswith('http'):
+        try:
+            st.image(cover_str, use_container_width=True)
+            return
+        except Exception:
+            pass
+    color = CAT_COLORS.get(cat, '#A0826D')
+    st.markdown(
+        f"<div style='height:240px;background:{color};border-radius:10px;"
+        f"display:flex;align-items:center;justify-content:center;color:white;"
+        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
+        unsafe_allow_html=True)
 
 
 def render_search_cards(indices, scores, df, prefix):
@@ -322,6 +377,15 @@ if page == "البحث الذكي":
         render_search_cards(ar, scores, df, "ar")
         st.subheader("كتب إنكليزية")
         render_search_cards(en, scores, df, "en")
+        best = max(float(scores[i]) for i in (ar + en))
+        if best < 0.5:
+            st.info("نتايج المكتبة الداخلية ضعيفة لهذا البحث، وهذي نتايج من Open Library:")
+            docs = search_openlibrary(query)
+            ranked = rank_docs(docs, q)
+            if ranked:
+                show_ol_cards(ranked)
+            else:
+                st.caption("ما لقينا نتايج في Open Library.")
     else:
         st.subheader("من المكتبة")
         show_grid(df.sample(6, random_state=7).reset_index(drop=True), 'start')
@@ -336,6 +400,7 @@ elif page == "تصفح واستعارة الكتب":
     view = df if cat == 'الكل' else df[df['Category'] == cat]
     if search:
         view = view[view['BookName'].astype(str).str.contains(search, case=False, regex=False, na=False)]
+    borrowed = set(load_loans()['BookName'].dropna().astype(str))
     st.caption(f"عدد الكتب: {len(view)}")
 
     if cat == 'الكل' and not search:
@@ -343,8 +408,19 @@ elif page == "تصفح واستعارة الكتب":
             st.markdown(f"#### {c}")
             show_grid(view[view['Category'] == c].head(6).reset_index(drop=True),
                       f"cat_{abs(hash(c)) % 100000}", user)
+        rows = view.iloc[0:0]
     else:
-        show_grid(view.head(30).reset_index(drop=True), 'browse', user)
+        rows = view.head(30).reset_index(drop=True)
+    for start in range(0, len(rows), 3):
+        cols = st.columns(3)
+        for j, col in enumerate(cols):
+            idx = start + j
+            if idx >= len(rows):
+                break
+            r = rows.iloc[idx]
+            name = str(r['BookName'])
+            with col:
+                book_tile(r, f"br_{idx}", user, borrowed)
 
 elif page == "اقترح لي":
     user = st.text_input("اكتب اسم المستخدم")
