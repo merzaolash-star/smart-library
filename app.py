@@ -37,22 +37,29 @@ def norm_title(text):
 
 
 def fix_text(s):
-    s = str(s)
-    if not re.search(r'[ÃÂÐÑâÄÅ]', s):
+    if not isinstance(s, str):
+        s = '' if pd.isna(s) else str(s)
+    if not s or not re.search(r'[ÃÂÐÑâÄÅ]', s):
         return s
-    out = bytearray()
-    for ch in s:
+    for enc in ('cp1252', 'latin-1'):
         try:
-            out += ch.encode('cp1252')
-        except UnicodeEncodeError:
-            try:
-                out += ch.encode('latin-1')
-            except UnicodeEncodeError:
-                return s
-    try:
-        return out.decode('utf-8')
-    except UnicodeDecodeError:
-        return s
+            fixed = s.encode(enc).decode('utf-8')
+            if fixed.count('\ufffd') <= s.count('\ufffd'):
+                return fixed
+        except Exception:
+            continue
+    return s
+
+
+def read_csv_safe(path_or_url, **kwargs):
+    for enc in ('utf-8-sig', 'utf-8', None):
+        try:
+            if enc is None:
+                return pd.read_csv(path_or_url, **kwargs)
+            return pd.read_csv(path_or_url, encoding=enc, **kwargs)
+        except Exception:
+            continue
+    return pd.read_csv(path_or_url, **kwargs)
 
 
 def classify(row):
@@ -77,7 +84,7 @@ def classify(row):
 
 def read_list(path, cols):
     if os.path.exists(path):
-        return pd.read_csv(path)
+        return read_csv_safe(path)
     return pd.DataFrame(columns=cols)
 
 
@@ -85,7 +92,7 @@ def read_media(path, raw_url):
     cols = ['BookName', 'Cover', 'ReadLink']
     for src in (raw_url, path):
         try:
-            m = pd.read_csv(src)
+            m = read_csv_safe(src)
             for c in cols:
                 if c not in m.columns:
                     m[c] = ''
@@ -106,6 +113,7 @@ def load_data():
         data = pickle.load(f)
     base = data['df'].reset_index(drop=True).copy()
     base['BookName'] = base['BookName'].astype(str).apply(fix_text)
+    base['AuthorName'] = base['AuthorName'].astype(str).apply(fix_text)
     base['AboutBook'] = base['AboutBook'].astype(str).apply(fix_text)
     base['Lang'] = ['ar' if i < 1000 else 'en' for i in range(len(base))]
     base['Category'] = base.apply(classify, axis=1)
@@ -114,7 +122,7 @@ def load_data():
         read_media('book_media.csv', RAW_BASE + 'book_media.csv'),
         read_media(MEDIA, GITHUB_RAW_MEDIA_URL),
     ], ignore_index=True).dropna(subset=['BookName']).copy()
-    media['BookName'] = media['BookName'].astype(str)
+    media['BookName'] = media['BookName'].astype(str).apply(fix_text)
     media_exact = media.drop_duplicates('BookName', keep='last').set_index('BookName')
 
     media_norm = media.copy()
@@ -144,7 +152,9 @@ def load_data():
 
     extra = read_list(EXTRA, EXTRA_COLS).dropna(subset=['BookName', 'AboutBook']).copy()
     if len(extra) > 0:
-        extra['BookName'] = extra['BookName'].astype(str)
+        extra['BookName'] = extra['BookName'].astype(str).apply(fix_text)
+        extra['AuthorName'] = extra['AuthorName'].astype(str).apply(fix_text)
+        extra['AboutBook'] = extra['AboutBook'].astype(str).apply(fix_text)
         extra['Lang'] = extra['BookName'].apply(
             lambda t: 'ar' if re.search(r'[\u0600-\u06FF]', t) else 'en')
         extra['Category'] = extra['Category'].fillna('أخرى')
@@ -154,13 +164,16 @@ def load_data():
         df = pd.concat([df, extra[cols]], ignore_index=True)
         emb = np.vstack([emb, np.array(new_emb)])
 
-    deleted = set(read_list(DELETED, ['BookName'])['BookName'].astype(str))
+    deleted = set(read_list(DELETED, ['BookName'])['BookName'].astype(str).apply(fix_text))
     keep = ~df['BookName'].astype(str).isin(deleted).values
     return df[keep].reset_index(drop=True), emb[keep]
 
 
 def load_loans():
-    return pd.read_csv(LOANS)
+    loans = read_csv_safe(LOANS)
+    if 'BookName' in loans.columns:
+        loans['BookName'] = loans['BookName'].astype(str).apply(fix_text)
+    return loans
 
 
 def borrow(user, book):
@@ -169,7 +182,7 @@ def borrow(user, book):
         return 'الكتاب مستعار حالياً'
     new = pd.DataFrame([{'user': user, 'BookName': book,
                          'borrowed_at': pd.Timestamp.now().strftime('%Y-%m-%d')}])
-    pd.concat([loans, new], ignore_index=True).to_csv(LOANS, index=False)
+    pd.concat([loans, new], ignore_index=True).to_csv(LOANS, index=False, encoding='utf-8-sig')
     return 'تمت الاستعارة'
 
 
@@ -177,7 +190,7 @@ def give_back_user(user, book):
     loans = load_loans()
     mask = (loans['user'] == user) & (loans['BookName'].astype(str) == book)
     loans = loans[~mask]
-    loans.to_csv(LOANS, index=False)
+    loans.to_csv(LOANS, index=False, encoding='utf-8-sig')
     return 'تم الإرجاع'
 
 
@@ -270,14 +283,14 @@ def show_ol_cards(docs):
             if idx >= len(docs):
                 break
             d = docs[idx]
-            title = str(d.get('title', ''))
+            title = fix_text(str(d.get('title', '')))
             cover_id = d.get('cover_i')
             cover = f"https://covers.openlibrary.org/b/id/{cover_id}-M.jpg" if cover_id else ''
             authors = d.get('author_name') or []
             with col, st.container(border=True):
                 show_cover(cover, 'أخرى', title)
                 st.markdown(f"**{title}**")
-                st.caption(str(authors[0]) if authors else '')
+                st.caption(fix_text(str(authors[0])) if authors else '')
                 if '_score' in d:
                     sc = min(max(float(d['_score']), 0.0), 1.0)
                     st.progress(sc, text=f"التشابه بالمعنى: {round(sc * 100)}%")
@@ -296,10 +309,11 @@ def read_info(link):
 
 
 def book_tile(r, key, user=None, borrowed=frozenset(), ret_user=None):
-    name = str(r['BookName'])
+    name = fix_text(str(r['BookName']))
+    author = fix_text(str(r['AuthorName']))
     show_cover(r['Cover'], r['Category'], name)
     st.markdown(f"**{name}**")
-    st.caption(str(r['AuthorName']))
+    st.caption(author)
     if name in borrowed:
         st.markdown(":orange[مستعار]")
     else:
@@ -332,6 +346,7 @@ def show_grid(rows, prefix, user=None, ret_user=None):
 
 
 def show_cover(cover, cat, title):
+    title = fix_text(str(title))
     cover_str = cover.strip() if isinstance(cover, str) else ''
     if cover_str.startswith('http'):
         try:
@@ -351,11 +366,12 @@ def render_search_cards(indices, scores, df, prefix):
     cols = st.columns(3)
     for j, i in enumerate(indices):
         r = df.iloc[i]
-        name = str(r['BookName'])
+        name = fix_text(str(r['BookName']))
+        author = fix_text(str(r['AuthorName']))
         with cols[j], st.container(border=True):
             show_cover(r['Cover'], r['Category'], name)
             st.markdown(f"**{name}**")
-            st.caption(str(r['AuthorName']))
+            st.caption(author)
             sc = min(max(float(scores[i]), 0.0), 1.0)
             st.progress(sc, text=f"درجة التشابه بالمعنى: {round(sc * 100)}%")
             link_url, label = read_info(r['ReadLink'])
@@ -369,9 +385,50 @@ langs = df['Lang'].tolist()
 
 st.markdown("""
 <style>
+.stApp, [data-testid="stAppViewContainer"] {
+    background-color: #F2ECE1 !important;
+    color: #1F2421 !important;
+}
+[data-testid="stHeader"] {
+    background-color: rgba(242, 236, 225, 0.85) !important;
+}
+section[data-testid="stSidebar"] {
+    background-color: #1D4D34 !important;
+    border-left: 1px solid #153A27 !important;
+}
+section[data-testid="stSidebar"] * {
+    color: #F4F7F5 !important;
+}
+section[data-testid="stSidebar"] .stRadio label > div:first-child {
+    border-color: #CFE0D6 !important;
+}
 section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 700;}
 section[data-testid="stSidebar"] h2 {font-size: 28px;}
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
+.stTextInput input,
+.stSelectbox div[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #1F2421 !important;
+    border: 1px solid #D5CEC0 !important;
+    border-radius: 8px !important;
+}
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #DFD7C8 !important;
+    border-radius: 12px !important;
+    padding: 10px !important;
+}
+.stButton > button,
+.stLinkButton > a {
+    background-color: #1D4D34 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 8px !important;
+}
+.stButton > button:hover,
+.stLinkButton > a:hover {
+    background-color: #153A27 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
