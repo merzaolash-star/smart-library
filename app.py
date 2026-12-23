@@ -301,7 +301,10 @@ st.title("المكتبة الذكية")
 page = st.sidebar.radio("اختار الصفحة", ["البحث الذكي", "تصفح واستعارة الكتب", "اقترح لي", "كتبي المستعارة", "إدارة الكتب"])
 st.sidebar.markdown("<br><br><br>", unsafe_allow_html=True)
 if os.path.exists("sidebar.png"):
-    st.sidebar.image("sidebar.png", width=260)
+    try:
+        st.sidebar.image("sidebar.png", width=260)
+    except Exception:
+        pass
 
 if page == "البحث الذكي":
     st.write("اكتب اسم الكتاب أو موضوعه بالعربي أو الإنكليزي")
