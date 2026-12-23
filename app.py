@@ -4,6 +4,7 @@ import pickle
 import numpy as np
 import pandas as pd
 import streamlit as st
+from urllib.parse import quote
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 
@@ -63,11 +64,11 @@ def read_media(path, raw_url):
     cols = ['BookName', 'Cover', 'ReadLink']
     for src in (raw_url, path):
         try:
-            df = pd.read_csv(src)
+            m = pd.read_csv(src)
             for c in cols:
-                if c not in df.columns:
-                    df[c] = ''
-            return df
+                if c not in m.columns:
+                    m[c] = ''
+            return m
         except Exception:
             continue
     return pd.DataFrame(columns=cols)
@@ -83,6 +84,7 @@ def load_data():
     with open(DATA, 'rb') as f:
         data = pickle.load(f)
     base = data['df'].reset_index(drop=True).copy()
+    base['BookName'] = base['BookName'].astype(str)
     base['Lang'] = ['ar' if i < 1000 else 'en' for i in range(len(base))]
     base['Category'] = base.apply(classify, axis=1)
 
@@ -94,26 +96,159 @@ def load_data():
     media_norm['norm_key'] = media_norm['BookName'].apply(norm_title)
     media_norm = media_norm.drop_duplicates('norm_key', keep='last').set_index('norm_key')
 
-    exact_cover = media_exact['Cover'].to_dict() if 'Cover' in media_exact else {}
-    exact_link = media_exact['ReadLink'].to_dict() if 'ReadLink' in media_exact else {}
-    norm_cover = media_norm['Cover'].to_dict() if 'Cover' in media_norm else {}
-    norm_link = media_norm['ReadLink'].to_dict() if 'ReadLink' in media_norm else {}
+    exact_cover = media_exact['Cover'].to_dict()
+    exact_link = media_exact['ReadLink'].to_dict()
+    norm_cover = media_norm['Cover'].to_dict()
+    norm_link = media_norm['ReadLink'].to_dict()
 
-    base['Cover'] = base['BookName'].astype(str).apply(
-        lambda t: exact_cover.get(t) if pd.notna(exact_cover.get(t)) and str(exact_cover.get(t)).strip()
-        else norm_cover.get(norm_title(t), '')
-    )
-    base['ReadLink'] = base['BookName'].astype(str).apply(
-        lambda t: exact_link.get(t) if pd.notna(exact_link.get(t)) and str(exact_link.get(t)).strip()
-        else norm_link.get(norm_title(t), '')
-    )
+    def pick(t, ex, nm, nk):
+        v = ex.get(t)
+        if pd.notna(v) and str(v).strip():
+            return str(v).strip()
+        v2 = nm.get(norm_title(t))
+        if pd.notna(v2) and str(v2).strip():
+            return str(v2).strip()
+        return ''
+
+    base['Cover'] = base['BookName'].apply(lambda t: pick(t, exact_cover, norm_cover, None))
+    base['ReadLink'] = base['BookName'].apply(lambda t: pick(t, exact_link, norm_link, None))
 
     emb = np.array(data['embeddings'])
     cols = ['BookName', 'AuthorName', 'AboutBook', 'Lang', 'Category', 'Cover', 'ReadLink']
-    df = base[cols]
+    df = base[cols].copy()
 
-    extra = r
-    df, embeddings = load_data()
+    extra = read_list(EXTRA, EXTRA_COLS).dropna(subset=['BookName', 'AboutBook']).copy()
+    if len(extra) > 0:
+        extra['BookName'] = extra['BookName'].astype(str)
+        extra['Lang'] = extra['BookName'].apply(
+            lambda t: 'ar' if re.search(r'[\u0600-\u06FF]', t) else 'en')
+        extra['Category'] = extra['Category'].fillna('أخرى')
+        extra['Cover'] = ''
+        extra['ReadLink'] = ''
+        new_emb = load_model().encode(extra['AboutBook'].astype(str).tolist())
+        df = pd.concat([df, extra[cols]], ignore_index=True)
+        emb = np.vstack([emb, np.array(new_emb)])
+
+    deleted = set(read_list(DELETED, ['BookName'])['BookName'].astype(str))
+    keep = ~df['BookName'].astype(str).isin(deleted).values
+    return df[keep].reset_index(drop=True), emb[keep]
+
+
+def load_loans():
+    return pd.read_csv(LOANS)
+
+
+def borrow(user, book):
+    loans = load_loans()
+    if book in set(loans['BookName'].dropna().astype(str)):
+        return 'الكتاب مستعار حالياً'
+    new = pd.DataFrame([{'user': user, 'BookName': book,
+                         'borrowed_at': pd.Timestamp.now().strftime('%Y-%m-%d')}])
+    pd.concat([loans, new], ignore_index=True).to_csv(LOANS, index=False)
+    return 'تمت الاستعارة'
+
+
+def give_back_user(user, book):
+    loans = load_loans()
+    mask = (loans['user'] == user) & (loans['BookName'].astype(str) == book)
+    loans = loans[~mask]
+    loans.to_csv(LOANS, index=False)
+    return 'تم الإرجاع'
+
+
+def add_book(name, author, about, cat):
+    if cat == 'تلقائي':
+        cat = classify({'BookName': name, 'AboutBook': about})
+    extra = read_list(EXTRA, EXTRA_COLS)
+    new = pd.DataFrame([{'BookName': name, 'AuthorName': author,
+                         'AboutBook': about, 'Category': cat}])
+    pd.concat([extra, new], ignore_index=True).to_csv(EXTRA, index=False, encoding='utf-8-sig')
+    st.cache_data.clear()
+    return 'انضاف الكتاب'
+
+
+def delete_book(name):
+    if name in set(load_loans()['BookName'].dropna().astype(str)):
+        return 'الكتاب مستعار حالياً، ما ينحذف'
+    extra = read_list(EXTRA, EXTRA_COLS)
+    if name in set(extra['BookName'].astype(str)):
+        extra = extra[extra['BookName'].astype(str) != name]
+        extra.to_csv(EXTRA, index=False, encoding='utf-8-sig')
+    else:
+        deleted = read_list(DELETED, ['BookName'])
+        new = pd.DataFrame([{'BookName': name}])
+        pd.concat([deleted, new], ignore_index=True).to_csv(DELETED, index=False, encoding='utf-8-sig')
+    st.cache_data.clear()
+    return 'تم الحذف'
+
+
+def personal_recommend(df, embeddings, user, count=5):
+    loans = load_loans()
+    mine = loans[loans['user'] == user]['BookName'].astype(str).tolist()
+    positions = np.where(df['BookName'].astype(str).isin(mine).values)[0]
+    if len(positions) == 0:
+        return None
+    profile = embeddings[positions].mean(axis=0).reshape(1, -1)
+    scores = cosine_similarity(profile, embeddings)[0]
+    borrowed = set(loans['BookName'].dropna().astype(str))
+    result = []
+    seen_authors = set()
+    for i in scores.argsort()[::-1]:
+        name = str(df.iloc[i]['BookName'])
+        author = str(df.iloc[i]['AuthorName'])
+        if name in borrowed or author in seen_authors:
+            continue
+        seen_authors.add(author)
+        result.append((name, author))
+        if len(result) == count:
+            break
+    return result
+
+
+def top_k(scores, langs, lang, k):
+    idx = [i for i in range(len(langs)) if langs[i] == lang]
+    return sorted(idx, key=lambda i: scores[i], reverse=True)[:k]
+
+
+def read_info(link):
+    if isinstance(link, str) and link.startswith('http'):
+        if link.lower().endswith('.pdf'):
+            return link, 'قراءة PDF'
+        return link, 'صفحة الكتاب'
+    return None, None
+
+
+def show_cover(cover, cat, title):
+    cover_str = cover.strip() if isinstance(cover, str) else ''
+    if cover_str.startswith('http'):
+        try:
+            st.image(cover_str, use_container_width=True)
+            return
+        except Exception:
+            pass
+    color = CAT_COLORS.get(cat, '#A0826D')
+    st.markdown(
+        f"<div style='height:240px;background:{color};border-radius:10px;"
+        f"display:flex;align-items:center;justify-content:center;color:white;"
+        f"text-align:center;padding:12px;font-size:17px;font-weight:600'>{title}</div>",
+        unsafe_allow_html=True)
+
+
+def render_search_cards(indices, scores, df, prefix):
+    cols = st.columns(3)
+    for j, i in enumerate(indices):
+        r = df.iloc[i]
+        name = str(r['BookName'])
+        with cols[j]:
+            show_cover(r['Cover'], r['Category'], name)
+            st.markdown(f"**{name}**")
+            st.caption(f"{r['AuthorName']} | تشابه: {round(float(scores[i]), 2)}")
+            link_url, label = read_info(r['ReadLink'])
+            if link_url:
+                st.link_button(label, link_url, key=f"{prefix}_{i}_{name[:12]}")
+
+
+df, embeddings = load_data()
 model = load_model()
 langs = df['Lang'].tolist()
 
@@ -144,24 +279,6 @@ if page == "البحث الذكي":
         render_search_cards(ar, scores, df, "ar")
         st.subheader("كتب إنكليزية")
         render_search_cards(en, scores, df, "en")
-    else:
-        st.subheader("من المكتبة")
-        starter_rows = df.head(6).reset_index(drop=True)
-        for start in range(0, len(starter_rows), 3):
-            cols = st.columns(3)
-            for j, col in enumerate(cols):
-                idx = start + j
-                if idx >= len(starter_rows):
-                    break
-                r = starter_rows.iloc[idx]
-                name = str(r['BookName'])
-                with col:
-                    show_cover(r['Cover'], r['Category'], name)
-                    st.markdown(f"**{name}**")
-                    st.caption(str(r['AuthorName']))
-                    link_url, label = read_info(r['ReadLink'])
-                    if link_url:
-                        st.link_button(label, link_url, key=f"init_{idx}_{name[:12]}")
 
 elif page == "تصفح واستعارة الكتب":
     st.subheader("الكتب المتوفرة")
