@@ -13,6 +13,7 @@ DATA = 'books_model.pkl'
 EXTRA = 'extra_books.csv'
 DELETED = 'deleted_books.csv'
 MEDIA = 'book_media_hindawi.csv'
+RAW_BASE = 'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/'
 GITHUB_RAW_MEDIA_URL = (
     'https://raw.githubusercontent.com/merzaolash-star/smart-library/main/book_media_hindawi.csv'
 )
@@ -88,7 +89,10 @@ def load_data():
     base['Lang'] = ['ar' if i < 1000 else 'en' for i in range(len(base))]
     base['Category'] = base.apply(classify, axis=1)
 
-    media = read_media(MEDIA, GITHUB_RAW_MEDIA_URL).dropna(subset=['BookName']).copy()
+    media = pd.concat([
+        read_media('book_media.csv', RAW_BASE + 'book_media.csv'),
+        read_media(MEDIA, GITHUB_RAW_MEDIA_URL),
+    ], ignore_index=True).dropna(subset=['BookName']).copy()
     media['BookName'] = media['BookName'].astype(str)
     media_exact = media.drop_duplicates('BookName', keep='last').set_index('BookName')
 
@@ -232,7 +236,7 @@ def book_tile(r, key, user=None, borrowed=frozenset(), ret_user=None):
         if ret_user and b1.button("إرجاع", key=f"ret_{key}"):
             st.toast(give_back_user(ret_user, name))
     else:
-        if b1.button("استعر", key=f"bor_{key}"):
+        if user is not None and b1.button("استعر", key=f"bor_{key}"):
             if user and user.strip():
                 st.toast(borrow(user.strip(), name))
             else:
@@ -318,6 +322,9 @@ if page == "البحث الذكي":
         render_search_cards(ar, scores, df, "ar")
         st.subheader("كتب إنكليزية")
         render_search_cards(en, scores, df, "en")
+    else:
+        st.subheader("من المكتبة")
+        show_grid(df.sample(6, random_state=7).reset_index(drop=True), 'start')
 
 elif page == "تصفح واستعارة الكتب":
     st.subheader("الكتب المتوفرة")
