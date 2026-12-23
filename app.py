@@ -38,11 +38,20 @@ def norm_title(text):
 
 def fix_text(s):
     s = str(s)
-    if not re.search(r'[ÃÂÐÑâ]', s):
+    if not re.search(r'[ÃÂÐÑâÄÅ]', s):
         return s
+    out = bytearray()
+    for ch in s:
+        try:
+            out += ch.encode('cp1252')
+        except UnicodeEncodeError:
+            try:
+                out += ch.encode('latin-1')
+            except UnicodeEncodeError:
+                return s
     try:
-        return s.encode('cp1252').decode('utf-8')
-    except Exception:
+        return out.decode('utf-8')
+    except UnicodeDecodeError:
         return s
 
 
