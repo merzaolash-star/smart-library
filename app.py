@@ -377,15 +377,15 @@ langs = df['Lang'].tolist()
 st.markdown("""
 <style>
 .stApp, [data-testid="stAppViewContainer"] {
-    background-color: #F4EFE6 !important;
-    color: #3E2F26 !important;
+    background-color: #EFE5D3 !important;
+    color: #2B241F !important;
 }
 [data-testid="stHeader"] {
-    background-color: rgba(244, 239, 230, 0.88) !important;
+    background-color: rgba(239, 229, 211, 0.9) !important;
 }
 section[data-testid="stSidebar"] {
-    background-color: #EAE2D3 !important;
-    border-left: 1px solid #D5CBB8 !important;
+    background-color: #DFC8A6 !important;
+    border-left: 1px solid #CBB28E !important;
 }
 section[data-testid="stSidebar"] .stMarkdown,
 section[data-testid="stSidebar"] label,
@@ -393,7 +393,7 @@ section[data-testid="stSidebar"] p,
 section[data-testid="stSidebar"] h1,
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3 {
-    color: #3E2F26 !important;
+    color: #2B241F !important;
 }
 section[data-testid="stSidebar"] [data-testid="stImage"] img {
     border-radius: 10px;
@@ -403,27 +403,27 @@ section[data-testid="stSidebar"] h2 {font-size: 28px;}
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
 .stTextInput input,
 .stSelectbox div[data-baseweb="select"] > div {
-    background-color: #FFFDF9 !important;
-    color: #3E2F26 !important;
-    border: 1px solid #D5CBB8 !important;
+    background-color: #E3CAA6 !important;
+    color: #2B241F !important;
+    border: 1px solid #C3A782 !important;
     border-radius: 8px !important;
 }
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: #FFFDF9 !important;
-    border: 1px solid #E2D9C8 !important;
+    background-color: #F5EEE2 !important;
+    border: 1px solid #D5C5AE !important;
     border-radius: 12px !important;
     padding: 10px !important;
 }
 .stButton > button,
 .stLinkButton > a {
-    background-color: #8D6E63 !important;
-    color: #FFFDF9 !important;
-    border: none !important;
-    border-radius: 8px !important;
+    background-color: #EFE8DC !important;
+    color: #2B241F !important;
+    border: 1px solid #CFC2AE !important;
+    border-radius: 6px !important;
 }
 .stButton > button:hover,
 .stLinkButton > a:hover {
-    background-color: #6D4C41 !important;
+    background-color: #E3D8C6 !important;
 }
 </style>
 """, unsafe_allow_html=True)
