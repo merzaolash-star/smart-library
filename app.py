@@ -377,15 +377,15 @@ langs = df['Lang'].tolist()
 st.markdown("""
 <style>
 .stApp, [data-testid="stAppViewContainer"] {
-    background-color: #F2ECE1 !important;
-    color: #1F2421 !important;
+    background-color: #F4EFE6 !important;
+    color: #3E2F26 !important;
 }
 [data-testid="stHeader"] {
-    background-color: rgba(242, 236, 225, 0.85) !important;
+    background-color: rgba(244, 239, 230, 0.88) !important;
 }
 section[data-testid="stSidebar"] {
-    background-color: #1D4D34 !important;
-    border-left: 1px solid #153A27 !important;
+    background-color: #EAE2D3 !important;
+    border-left: 1px solid #D5CBB8 !important;
 }
 section[data-testid="stSidebar"] .stMarkdown,
 section[data-testid="stSidebar"] label,
@@ -393,41 +393,37 @@ section[data-testid="stSidebar"] p,
 section[data-testid="stSidebar"] h1,
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3 {
-    color: #F4F7F5 !important;
+    color: #3E2F26 !important;
 }
 section[data-testid="stSidebar"] [data-testid="stImage"] img {
-    filter: brightness(0) invert(1) opacity(0.92) !important;
     border-radius: 10px;
-}
-section[data-testid="stSidebar"] .stRadio label > div:first-child {
-    border-color: #CFE0D6 !important;
 }
 section[data-testid="stSidebar"] label p {font-size: 22px !important; font-weight: 700;}
 section[data-testid="stSidebar"] h2 {font-size: 28px;}
 section[data-testid="stSidebar"] div[role="radiogroup"] > label {margin-bottom: 14px;}
 .stTextInput input,
 .stSelectbox div[data-baseweb="select"] > div {
-    background-color: #FFFFFF !important;
-    color: #1F2421 !important;
-    border: 1px solid #D5CEC0 !important;
+    background-color: #FFFDF9 !important;
+    color: #3E2F26 !important;
+    border: 1px solid #D5CBB8 !important;
     border-radius: 8px !important;
 }
 div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #DFD7C8 !important;
+    background-color: #FFFDF9 !important;
+    border: 1px solid #E2D9C8 !important;
     border-radius: 12px !important;
     padding: 10px !important;
 }
 .stButton > button,
 .stLinkButton > a {
-    background-color: #1D4D34 !important;
-    color: #FFFFFF !important;
+    background-color: #8D6E63 !important;
+    color: #FFFDF9 !important;
     border: none !important;
     border-radius: 8px !important;
 }
 .stButton > button:hover,
 .stLinkButton > a:hover {
-    background-color: #153A27 !important;
+    background-color: #6D4C41 !important;
 }
 </style>
 """, unsafe_allow_html=True)
